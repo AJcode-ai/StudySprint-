@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StudySprint</title>
+<meta name="claude:search" content="StudySprint is a personal study tracker for logging study sessions by subject, minutes and confidence. It shows a seven-day dashboard, a weekly hour goal, smart revision alerts, and searchable, editable history.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2fb;--card:#fff;--ink:#17214a;--mute:#566089;--line:#cdd6ee;--blue:#2f4fd8;--on:#fff;--hi:#ffe45c;--red:#b4232f;--redbg:#fde8ea;--okbg:#e0f5e8;--ok:#126a3c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10152b;--card:#1a213f;--ink:#eef1ff;--mute:#a9b2d8;--line:#333d69;--blue:#93a8ff;--on:#10152b;--hi:#c9a900;--red:#ff9ba3;--redbg:#47202c;--okbg:#153b2a;--ok:#8fe3b4;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10152b;--card:#1a213f;--ink:#eef1ff;--mute:#a9b2d8;--line:#333d69;--blue:#93a8ff;--on:#10152b;--hi:#c9a900;--red:#ff9ba3;--redbg:#47202c;--okbg:#153b2a;--ok:#8fe3b4;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+h1,h2,.big{font-family:'Bricolage Grotesque',system-ui,sans-serif;margin:0;line-height:1.1}
+h1{font-size:2rem;font-weight:800}
+h2{font-size:1.2rem;margin-bottom:12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+.big{font-size:3.4rem;font-weight:800}
+.mute{color:var(--mute);font-size:.9rem}
+.track{height:30px;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),var(--line) 0 10%);border:2px solid var(--ink);border-radius:30px;overflow:hidden;margin:10px 0 6px}
+.track div{height:100%;background:var(--hi);border-right:3px solid var(--ink);transition:width .3s}
+.alert{padding:11px 14px;border-radius:10px;background:var(--redbg);color:var(--red);font-weight:600;margin-bottom:8px}
+.alert.good{background:var(--okbg);color:var(--ok)}
+label{display:block;font-size:.9rem;font-weight:600;min-width:0}
+input,select,button{font:inherit;color:inherit;width:100%;min-height:44px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);min-width:0}
+[aria-invalid=true]{border-color:var(--red);border-width:2px}
+button{cursor:pointer;width:auto;font-weight:600}
+.primary{background:var(--blue);border-color:var(--blue);color:var(--on)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.fields{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.err{display:block;color:var(--red);font-size:.82rem;font-weight:500}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar{display:grid;grid-template-columns:72px minmax(0,1fr) 62px;gap:8px;align-items:center;margin:7px 0;font-size:.9rem}
+.bar i{display:block;height:16px;background:var(--blue);border-radius:0 8px 8px 0}
+ul{list-style:none;padding:0;margin:0}
+li{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+#goalForm input{width:100px}
+.cols{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:800px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}}
+</style>
+</head>
+<body>
+<main>
+<header class="row" style="justify-content:space-between">
+<div><h1>StudySprint</h1><div class="mute">Log a session, then keep your week on pace.</div></div>
+<button id="clear">Clear Sample Data</button>
+</header>
+<div id="storageWarn" class="alert" hidden>Your browser is blocking or could not read saved data, so changes may not survive a refresh.</div>
+<div id="alerts" aria-live="polite"></div>
+<div class="cols">
+<section>
+<h2>Last 7 days</h2>
+<div class="big" id="total"></div>
+<div class="track" id="track" role="progressbar" aria-label="Weekly goal progress" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div></div>
+<div class="mute" id="progressText"></div>
+<form id="goalForm" novalidate style="margin-top:12px">
+<label for="goal">Weekly study goal (hours)</label>
+<div class="row"><input id="goal" type="number" step="0.5" inputmode="decimal"><button>Save goal</button></div>
+<span class="err" id="goalErr" role="alert"></span>
+</form>
+</section>
+<section>
+<h2>Time per subject, last 7 days</h2>
+<div id="chart"></div>
+<h2 style="margin:18px 0 4px">Weakest subject</h2>
+<div id="weak"></div>
+</section>
+</div>
+<div class="cols">
+<section>
+<h2 id="formTitle">Add a study session</h2>
+<form id="form" novalidate>
+<div class="fields">
+<label>Date<input id="date" type="date"><span class="err" id="dateErr"></span></label>
+<label>Subject<select id="subject"></select><span class="err" id="subjectErr"></span></label>
+<label>Topic (optional)<input id="topic" maxlength="60" placeholder="e.g. Algebra"></label>
+<label>Minutes studied<input id="minutes" type="number" inputmode="numeric" min="1" step="1"><span class="err" id="minutesErr"></span></label>
+<label>Confidence<select id="confidence"></select><span class="err" id="confidenceErr"></span></label>
+</div>
+<div class="row" style="margin-top:12px"><button class="primary" id="save">Add session</button><button type="button" id="cancel" hidden>Cancel edit</button><span id="status" class="mute" role="status"></span></div>
+</form>
+</section>
+<section>
+<h2>Study history</h2>
+<div class="fields" id="filters">
+<label>Search<input id="q" type="search" placeholder="Subject, topic or date"></label>
+<label>Subject<select id="fSubject"></select></label>
+<label>Start date<input id="from" type="date"></label>
+<label>End date<input id="to" type="date"></label>
+</div>
+<div class="row" style="margin:10px 0"><button id="reset">Reset Filters</button><span class="mute" id="count" role="status"></span></div>
+<ul id="list"></ul>
+</section>
+</div>
+<div class="cols">
+<section>
+<h2>Focus timer</h2>
+<div class="big" id="clock" role="timer">25:00</div>
+<div class="row"><button class="primary" id="tStart">Start</button><button id="tReset">Reset</button><button id="tLog">Log this time</button></div>
+<p class="mute" id="tMsg" role="status">Study for 25 minutes, then log it.</p>
+</section>
+<section>
+<h2>Streak and next step</h2>
+<p id="streak"></p>
+<p id="coach"></p>
+<form id="examForm" novalidate>
+<div class="fields"><label>Exam name<input id="examName" maxlength="40"></label><label>Exam date<input id="examDate" type="date"></label></div>
+<div class="row" style="margin-top:8px"><button>Save exam</button><button type="button" id="examClear">Remove exam</button></div>
+<span class="err" id="examErr" role="alert"></span>
+</form>
+<p id="countdown"></p>
+</section>
+</div>
+</main>
+<script>
+
+// ---- Helpers: dates, validation and formatting ----
+const $=id=>document.getElementById(id);
+const SUBJECTS=['Maths','Science','English','History','Geography','Computer Science'];
+const KEY='studysprint.v1';
+const esc=t=>String(t||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today=()=>iso(new Date());
+const daysAgo=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
+const realDate=s=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return !isNaN(d)&&d.toISOString().slice(0,10)===s};
+const gap=s=>Math.round((Date.parse(today())-Date.parse(s))/864e5);
+const hrs=m=>+(m/60).toFixed(2);
+const valid=s=>s&&typeof s.id==='string'&&/^[\w-]+$/.test(s.id)&&realDate(s.date)&&SUBJECTS.includes(s.subject)&&Number.isInteger(s.minutes)&&s.minutes>0&&[1,2,3,4,5].includes(s.confidence);
+const samples=()=>[[0,'Maths','Algebra',45,3],[1,'English','Essay writing',40,4],[2,'History','Revision notes',30,3],[3,'Science','Cells',35,2],[6,'Maths','Geometry',30,5]].map(([n,subject,topic,minutes,confidence],i)=>({id:'sample-'+i,date:daysAgo(n),subject,topic,minutes,confidence,sample:true}));
+
+
+// ---- Saved data (localStorage) ----
+let state={sessions:samples(),goal:10},editing=null,pending=null;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){$('storageWarn').hidden=false}}
+try{
+ const raw=localStorage.getItem(KEY);
+ if(raw===null)save();
+ else{const d=JSON.parse(raw);state={sessions:d.sessions.filter(valid),goal:d.goal>0&&d.goal<=168?d.goal:10,exam:d.exam&&realDate(d.exam.date)?d.exam:null}}
+}catch(e){$('storageWarn').hidden=false}
+
+
+// ---- Dropdown options ----
+const opts=(list,first)=>`<option value="">${first}</option>`+list.map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+$('subject').innerHTML=opts(SUBJECTS.map(s=>[s,s]),'Choose');
+$('fSubject').innerHTML=opts(SUBJECTS.map(s=>[s,s]),'All subjects');
+$('confidence').innerHTML=opts([[1,'1 - Lost'],[2,'2 - Shaky'],[3,'3 - Okay'],[4,'4 - Good'],[5,'5 - Confident']],'Rate 1 to 5');
+
+
+// ---- Dashboard and smart alerts (last 7 days) ----
+function renderDashboard(){
+ const all=state.sessions,week=all.filter(s=>{const g=gap(s.date);return g>=0&&g<=6});
+ const mins=week.reduce((a,s)=>a+s.minutes,0),target=Math.round(state.goal*60),pct=Math.min(100,Math.floor(mins/target*100));
+ $('total').textContent=hrs(mins)+' h';
+ $('fill').style.width=pct+'%';
+ $('track').setAttribute('aria-valuenow',pct);
+ $('progressText').textContent=`${pct}% of your ${state.goal} h goal`;
+
+ const by={};week.forEach(s=>by[s.subject]=(by[s.subject]||0)+s.minutes);
+ const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]);
+ $('chart').innerHTML=rows.length?rows.map(([n,m])=>`<div class="bar"><span>${n==='Computer Science'?'Computing':n}</span><span><i style="width:${m/rows[0][1]*100}%"></i></span><span>${hrs(m)} h</span></div>`).join(''):'<p class="mute">No sessions in the last 7 days. Add one to see your chart.</p>';
+
+ if(all.length){
+  const low=Math.min(...all.map(s=>s.confidence));
+  const names=[...new Set(all.filter(s=>s.confidence===low).map(s=>s.subject))];
+  $('weak').innerHTML=`<strong>${names.join(', ')}</strong><div class="mute">Lowest recorded confidence: ${low} out of 5 (all saved sessions)</div>`;
+ }else $('weak').innerHTML='<p class="mute">Add a session to find your weakest subject.</p>';
+
+ const alerts=[];
+ SUBJECTS.forEach(n=>{
+  const dates=all.filter(s=>s.subject===n&&s.date<=today()).map(s=>s.date).sort();
+  if(!dates.length)return;
+  const d=gap(dates.at(-1));
+  if(d>=3)alerts.push(`<div class="alert">You haven’t studied ${n} for ${d} days. Time to revise it!</div>`);
+ });
+ const short=target-mins;
+ alerts.push(short>0?`<div class="alert">You’re ${hrs(short)} ${hrs(short)===1?'hour':'hours'} short of this week’s target.</div>`:`<div class="alert good">Congratulations! You’ve met your ${state.goal}-hour weekly target.</div>`);
+ $('alerts').innerHTML=alerts.join('');
+ $('clear').hidden=!all.some(s=>s.sample);
+}
+
+
+// ---- History with search and filters ----
+function renderList(){
+ const q=$('q').value.trim().toLowerCase(),sub=$('fSubject').value,from=$('from').value,to=$('to').value;
+ const rows=state.sessions.filter(s=>(!q||`${s.subject} ${s.topic||''} ${s.date}`.toLowerCase().includes(q))&&(!sub||s.subject===sub)&&(!from||s.date>=from)&&(!to||s.date<=to)).sort((a,b)=>b.date.localeCompare(a.date));
+ $('count').textContent=from&&to&&from>to?'Start date is after end date.':`Showing ${rows.length} of ${state.sessions.length}`;
+ $('list').innerHTML=rows.length?rows.map(s=>`<li><div><strong>${s.subject}</strong>${s.topic?': '+esc(s.topic):''}${s.sample?' <span class="mute">(sample)</span>':''}<div class="mute">${s.date}, ${s.minutes} min, confidence ${s.confidence}/5</div></div><div class="row"><button data-edit="${s.id}">Edit</button><button data-del="${s.id}">${pending===s.id?'Confirm delete':'Delete'}</button></div></li>`).join(''):`<li class="mute">${state.sessions.length?'No sessions match. Reset the filters to see all.':'No sessions yet. Add your first one.'}</li>`;
+}
+
+// ---- Bonus: streak, next step, exam countdown ----
+function renderExtras(){
+ const days=new Set(state.sessions.map(s=>s.date));
+ let n=days.has(today())?0:1,count=0;
+ while(days.has(daysAgo(n))){count++;n++}
+ $('streak').textContent=count?`Study streak: ${count} ${count===1?'day':'days'} in a row.${days.has(today())?'':' Study today to keep it.'}`:'No streak yet. Study today to start one.';
+ const latest={};
+ [...state.sessions].sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>latest[s.subject]=s);
+ const next=Object.values(latest).sort((a,b)=>a.confidence-b.confidence||a.date.localeCompare(b.date))[0];
+ $('coach').textContent=next?`Study next: ${next.subject}${next.topic?' ('+next.topic+')':''}. Your latest confidence was ${next.confidence} out of 5.`:'';
+ const x=state.exam,left=x?-gap(x.date):0;
+ $('countdown').textContent=!x?'':left>0?`${x.name||'Exam'}: ${left} ${left===1?'day':'days'} to go.`:left===0?`${x.name||'Exam'} is today. Good luck!`:`${x.name||'Exam'} date has passed.`;
+}
+$('examForm').onsubmit=e=>{
+ e.preventDefault();
+ const date=$('examDate').value;
+ if(!realDate(date)||date<today()){$('examErr').textContent='Choose today or a future date.';return}
+ $('examErr').textContent='';state.exam={name:$('examName').value.trim(),date};save();renderExtras();
+};
+$('examClear').onclick=()=>{state.exam=null;$('examForm').reset();$('examErr').textContent='';save();renderExtras()};
+if(state.exam){$('examName').value=state.exam.name||'';$('examDate').value=state.exam.date}
+
+
+// ---- Bonus: focus timer ----
+const FULL=15e5;
+let left=FULL,end=0,tick=0;
+const remaining=()=>end?Math.max(0,end-Date.now()):left;
+function drawClock(){
+ const sec=Math.ceil(remaining()/1000);
+ $('clock').textContent=`${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
+ if(end&&!sec){stopClock();$('tMsg').textContent='Time is up. Log your session.'}
+}
+function stopClock(){left=remaining();end=0;clearInterval(tick);$('tStart').textContent='Start'}
+$('tStart').onclick=()=>{
+ if(end){stopClock();return drawClock()}
+ if(!left)left=FULL;
+ end=Date.now()+left;tick=setInterval(drawClock,250);$('tStart').textContent='Pause';$('tMsg').textContent='Timer running.';drawClock();
+};
+$('tReset').onclick=()=>{stopClock();left=FULL;drawClock();$('tMsg').textContent='Timer reset.'};
+$('tLog').onclick=()=>{
+ const done=Math.floor((FULL-remaining())/60000);
+ if(!done){$('tMsg').textContent='Run the timer for at least 1 minute first.';return}
+ stopClock();left=FULL;drawClock();resetForm();$('minutes').value=done;
+ $('tMsg').textContent=`${done} min added to the form. Choose a subject and confidence, then save.`;
+ $('formTitle').scrollIntoView({behavior:'smooth'});$('subject').focus({preventScroll:true});
+};
+const render=()=>{$('date').max=today();$('examDate').min=today();renderDashboard();renderList();renderExtras()};
+
+
+// ---- Add, edit and delete ----
+const FIELDS=['date','subject','minutes','confidence'];
+function setError(f,msg){$(f+'Err').textContent=msg;$(f).setAttribute('aria-invalid',!!msg)}
+function resetForm(){editing=null;$('form').reset();$('date').value=today();FIELDS.forEach(f=>setError(f,''));$('formTitle').textContent='Add a study session';$('save').textContent='Add session';$('cancel').hidden=true}
+
+$('form').onsubmit=e=>{
+ e.preventDefault();
+ const date=$('date').value,subject=$('subject').value,raw=$('minutes').value.trim(),confidence=Number($('confidence').value),minutes=Number(raw);
+ const errors={
+  date:!date?'Enter a full date.':!realDate(date)?'Use a real date (YYYY-MM-DD).':date>today()?'Date cannot be in the future.':'',
+  subject:subject?'':'Choose a subject.',
+  minutes:!/^\d+$/.test(raw)||minutes<=0?'Enter a whole number above 0.':minutes>1440?'A day has only 1440 minutes.':'',
+  confidence:confidence?'':'Choose a rating from 1 to 5.'};
+ FIELDS.forEach(f=>setError(f,errors[f]));
+ const bad=FIELDS.find(f=>errors[f]);
+ $('status').textContent='';
+ if(bad)return $(bad).focus();
+ const entry={id:editing||'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),date,subject,minutes,confidence,topic:$('topic').value.trim()};
+ const msg=editing?'Changes saved.':'Session added.';
+ state.sessions=editing?state.sessions.map(s=>s.id===editing?entry:s):[...state.sessions,entry];
+ save();resetForm();render();$('status').textContent=msg;
+};
+$('cancel').onclick=resetForm;
+$('list').onclick=e=>{
+ const {edit,del}=e.target.dataset;
+ if(edit){
+  const s=state.sessions.find(x=>x.id===edit);
+  resetForm();editing=edit;
+  FIELDS.forEach(f=>$(f).value=s[f]);$('topic').value=s.topic||'';
+  $('formTitle').textContent='Edit session';$('save').textContent='Save changes';$('cancel').hidden=false;$('status').textContent='';
+  $('formTitle').scrollIntoView({behavior:'smooth'});$('date').focus({preventScroll:true});
+ }else if(del){
+  if(pending!==del){pending=del;renderList();return $('list').querySelector(`[data-del="${del}"]`).focus()}
+  state.sessions=state.sessions.filter(s=>s.id!==del);pending=null;
+  if(editing===del)resetForm();
+  save();render();
+ }
+};
+$('clear').onclick=()=>{
+ if(state.sessions.some(s=>s.id===editing&&s.sample))resetForm();
+ state.sessions=state.sessions.filter(s=>!s.sample);save();render();
+};
+$('goalForm').onsubmit=e=>{
+ e.preventDefault();
+ const g=Number($('goal').value);
+ if(!(g>0&&g<=168)){$('goalErr').textContent='Enter hours above 0, up to 168.';return}
+ $('goalErr').textContent='';state.goal=g;save();render();
+};
+['q','fSubject','from','to'].forEach(id=>$(id).oninput=renderList);
+$('reset').onclick=()=>{['q','fSubject','from','to'].forEach(id=>$(id).value='');renderList()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+$('goal').value=state.goal;
+resetForm();render();
+</script>
+</body>
+</html>
